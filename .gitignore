@@ -1,0 +1,18 @@
+# findings / captured data stay local, never committed
+loot/*
+!loot/.gitkeep
+
+# local env + scratch
+.env
+*.log
+scratch/
+*.pcap
+*.nmap
+*.gnmap
+*.xml.bak
+
+# os cruft
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc

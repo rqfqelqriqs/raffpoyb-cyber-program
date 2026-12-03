@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>RAFFPOYB Cyber Lab — Control Panel</title>
+<link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+<div id="scanline"></div>
+<header class="bar">
+  <div class="brand">
+    <span class="prompt">root@raffpoyb-lab</span><span class="path">:~/control#</span>
+    <span class="title">CYBER LAB CONTROL</span>
+  </div>
+  <div class="right">
+    <span id="docker-pill" class="pill">docker: …</span>
+    <span id="clock" class="clock"></span>
+  </div>
+</header>
+
+<section class="safety" id="safety">
+  <div class="safety-item" id="safe-net"><span class="led"></span> isolated network</div>
+  <div class="safety-item" id="safe-host"><span class="led"></span> localhost-only ports</div>
+  <div class="note">Authorized, isolated use only — test the lab targets, nothing else.</div>
+</section>
+
+<section class="controls">
+  <button class="btn up"   data-act="up/core">▸ start core</button>
+  <button class="btn up"   data-act="up">▸ start all</button>
+  <button class="btn down" data-act="down">■ stop all</button>
+  <button class="btn ghost" id="refresh">⟳ refresh</button>
+  <span class="auto">auto-refresh <b id="tick">4s</b></span>
+</section>
+
+<main id="grid" class="grid"><!-- target cards injected here --></main>
+
+<section class="console">
+  <div class="console-head">output</div>
+  <pre id="log">ready.
+</pre>
+</section>
+
+<footer>
+  <span>RAFFPOYB Cyber Lab</span> ·
+  <span>CLI: <code>./bin/lab</code></span> ·
+  <span>docs/ for guides &amp; rules of engagement</span>
+</footer>
+
+<script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,213 @@
+#!/usr/bin/env bash
+# ╔══════════════════════════════════════════════════════════════════════╗
+# ║  RAFFPOYB Cyber Lab — terminal control for an isolated security lab    ║
+# ╚══════════════════════════════════════════════════════════════════════╝
+# Usage:  lab <command> [args]   |   run with no args for an interactive menu.
+set -euo pipefail
+
+# ---- locate repo root (script lives in <root>/bin/lab) ----
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+cd "$ROOT_DIR"
+
+# ---- colors (respect NO_COLOR and non-tty) ----
+if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
+  C_RESET=$'\033[0m'; C_DIM=$'\033[2m'; C_BOLD=$'\033[1m'
+  C_GRN=$'\033[38;5;83m'; C_RED=$'\033[38;5;203m'; C_YEL=$'\033[38;5;221m'
+  C_CYN=$'\033[38;5;80m'; C_MAG=$'\033[38;5;177m'
+else
+  C_RESET=""; C_DIM=""; C_BOLD=""; C_GRN=""; C_RED=""; C_YEL=""; C_CYN=""; C_MAG=""
+fi
+say()  { printf '%s\n' "$*"; }
+ok()   { printf '%s✔%s %s\n' "$C_GRN" "$C_RESET" "$*"; }
+warn() { printf '%s!%s %s\n' "$C_YEL" "$C_RESET" "$*"; }
+err()  { printf '%s✖%s %s\n' "$C_RED" "$C_RESET" "$*" >&2; }
+rule() { printf '%s────────────────────────────────────────────────────────%s\n' "$C_DIM" "$C_RESET"; }
+
+banner() {
+  printf '%s' "$C_CYN"
+  cat <<'EOF'
+   ___  ____ _____ _____ ___  ___  _   _ ___     __    _   ___
+  | _ \/ _  | ___| ___| _ \/ _ \| | | | _ )    | |  /_\ | _ )
+  |   / (_| | _| | _| |  _/ (_) | |_| | _ \    | |_/ _ \| _ \
+  |_|_\\__,_|_|  |_|  |_|  \___/ \___/|___/    |____/_\ \_\___/
+EOF
+  printf '%s' "$C_RESET"
+  printf '  %sisolated sandbox for AUTHORIZED security experiments%s\n\n' "$C_DIM" "$C_RESET"
+}
+
+# ---- docker / compose plumbing ----
+DC=(docker compose)
+need_docker() {
+  command -v docker >/dev/null 2>&1 || { err "docker not found. Install Docker Desktop / Engine first."; exit 1; }
+  docker compose version >/dev/null 2>&1 || { err "the 'docker compose' v2 plugin is required."; exit 1; }
+  docker info >/dev/null 2>&1 || { err "cannot talk to the Docker daemon — is it running?"; exit 1; }
+}
+
+# map "up" flags -> compose --profile args
+profile_args() {
+  local args=()
+  for f in "$@"; do
+    case "$f" in
+      --all)        args+=(--profile web-extra --profile net) ;;
+      --web-extra)  args+=(--profile web-extra) ;;
+      --net)        args+=(--profile net) ;;
+    esac
+  done
+  printf '%s\n' "${args[@]:-}"
+}
+
+# ---- target catalogue (service|category|host-url|note) ----
+targets_catalogue() {
+  cat <<'EOF'
+toolbox|tools||attacker shell (docker compose exec toolbox bash)
+dvwa|web|http://127.0.0.1:8081|Damn Vulnerable Web App  (admin/password)
+juiceshop|web|http://127.0.0.1:8082|OWASP Juice Shop
+webgoat|web|http://127.0.0.1:8083/WebGoat|OWASP WebGoat  (profile: web-extra)
+weak-target|net||weak SSH/FTP box — reach from toolbox: nmap weak-target  (profile: net)
+EOF
+}
+
+cmd_check() {
+  need_docker
+  ok "docker $(docker --version | awk '{print $3}' | tr -d ,)  +  compose $("${DC[@]}" version --short 2>/dev/null)"
+  rule
+  say "${C_BOLD}Containment checks${C_RESET}"
+  if grep -q 'internal: true' docker-compose.yml; then
+    ok "lab network is 'internal: true' (no internet egress for targets)"
+  else
+    err "labnet is NOT internal — targets could reach the internet! Fix docker-compose.yml."
+  fi
+  if grep -Eq '"0\.0\.0\.0:|^\s*-\s*"?[0-9]+:[0-9]+"?\s*$' docker-compose.yml; then
+    warn "a published port looks bound to all interfaces. Keep them on 127.0.0.1 only."
+  else
+    ok "published UI ports are bound to 127.0.0.1 only"
+  fi
+  [[ -f AUTHORIZATION.md ]] && ok "AUTHORIZATION.md present — scope your work before you start"
+}
+
+cmd_up() {
+  need_docker
+  mapfile -t pa < <(profile_args "$@")
+  say "${C_CYN}Bringing the lab up…${C_RESET} (first run builds images; grab a coffee)"
+  "${DC[@]}" "${pa[@]}" up -d
+  ok "lab is up."
+  cmd_status || true
+  say ""
+  say "  attacker shell : ${C_BOLD}lab shell${C_RESET}"
+  say "  web control UI : ${C_BOLD}lab ui${C_RESET}"
+}
+
+cmd_down()    { need_docker; say "${C_YEL}Stopping lab…${C_RESET}"; "${DC[@]}" down; ok "lab is down."; }
+cmd_build()   { need_docker; say "Building images…"; "${DC[@]}" --profile web-extra --profile net build; ok "built."; }
+cmd_restart() { need_docker; "${DC[@]}" restart "${@:-}"; ok "restarted ${*:-all}"; }
+cmd_logs()    { need_docker; "${DC[@]}" logs -f --tail=100 "${@:-}"; }
+
+cmd_shell() {
+  need_docker
+  local svc="${1:-toolbox}"
+  say "${C_DIM}entering ${svc}… (Ctrl-D to leave)${C_RESET}"
+  "${DC[@]}" exec "$svc" bash 2>/dev/null || "${DC[@]}" exec "$svc" sh
+}
+
+cmd_status() {
+  need_docker
+  rule
+  printf '%s%-14s %-6s %-10s %s%s\n' "$C_BOLD" "TARGET" "STATE" "CATEGORY" "ACCESS" "$C_RESET"
+  # running services -> names
+  local running; running="$("${DC[@]}" ps --services --filter status=running 2>/dev/null || true)"
+  while IFS='|' read -r svc cat url note; do
+    [[ -z "$svc" ]] && continue
+    local state dot access
+    if grep -qx "$svc" <<<"$running"; then state="up";   dot="${C_GRN}●${C_RESET}"
+    else                                   state="down"; dot="${C_DIM}○${C_RESET}"; fi
+    access="$url"; [[ -z "$access" ]] && access="$note"
+    printf '%b %-12s %-6s %-10s %s\n' "$dot" "$svc" "$state" "$cat" "$access"
+  done < <(targets_catalogue)
+  rule
+}
+
+cmd_targets() {
+  rule
+  while IFS='|' read -r svc cat url note; do
+    [[ -z "$svc" ]] && continue
+    printf '%s%-12s%s %s%s%s\n' "$C_BOLD" "$svc" "$C_RESET" "$C_DIM" "[$cat]" "$C_RESET"
+    [[ -n "$url"  ]] && printf '    url : %s%s%s\n' "$C_CYN" "$url" "$C_RESET"
+    [[ -n "$note" ]] && printf '    %s\n' "$note"
+  done < <(targets_catalogue)
+  rule
+}
+
+cmd_ui() {
+  need_docker
+  local port="${LAB_UI_PORT:-7474}"
+  # parse --port N
+  while [[ $# -gt 0 ]]; do case "$1" in --port) port="$2"; shift 2;; *) shift;; esac; done
+  say "${C_CYN}Starting web control panel…${C_RESET}"
+  say "  open  ${C_BOLD}http://127.0.0.1:${port}${C_RESET}   (Ctrl-C to stop)"
+  exec python3 "$ROOT_DIR/control-panel/server.py" --port "$port"
+}
+
+cmd_clean() {
+  need_docker
+  warn "This removes lab containers, networks, and the built images."
+  read -r -p "Type 'yes' to continue: " a; [[ "$a" == "yes" ]] || { say "cancelled."; return; }
+  "${DC[@]}" --profile web-extra --profile net down --rmi local -v || true
+  ok "cleaned."
+}
+
+usage() {
+  banner
+  cat <<EOF
+${C_BOLD}Commands${C_RESET}
+  ${C_GRN}up${C_RESET} [--all|--web-extra|--net]   start the lab (core = toolbox + dvwa + juiceshop)
+  ${C_GRN}down${C_RESET}                            stop & remove the lab
+  ${C_GRN}status${C_RESET}                          show each target's state & access URL
+  ${C_GRN}targets${C_RESET}                         describe the available targets
+  ${C_GRN}shell${C_RESET} [service]                 drop into a shell (default: toolbox)
+  ${C_GRN}ui${C_RESET} [--port N]                   launch the web control panel (default :7474)
+  ${C_GRN}logs${C_RESET} [service]                  follow logs
+  ${C_GRN}restart${C_RESET} [service]               restart a service (or all)
+  ${C_GRN}build${C_RESET}                           (re)build the toolbox & target images
+  ${C_GRN}check${C_RESET}                           verify docker + containment safety checks
+  ${C_GRN}clean${C_RESET}                           remove containers, networks and images
+  ${C_GRN}menu${C_RESET}                            interactive menu
+
+${C_DIM}Only test the lab targets. Read docs/02-rules-of-engagement.md first.${C_RESET}
+EOF
+}
+
+menu() {
+  banner
+  PS3=$'\n'"${C_MAG}lab>${C_RESET} choose a number: "
+  local opts=("Bring lab UP (core)" "Bring lab UP (all)" "Status" "Attacker shell" "Web UI" "Targets" "Safety check" "Bring lab DOWN" "Quit")
+  select opt in "${opts[@]}"; do
+    case "$REPLY" in
+      1) cmd_up; ;; 2) cmd_up --all; ;; 3) cmd_status; ;; 4) cmd_shell; ;;
+      5) cmd_ui; ;; 6) cmd_targets; ;; 7) cmd_check; ;; 8) cmd_down; ;;
+      9) break;; *) warn "pick 1-9";;
+    esac
+    say ""
+  done
+}
+
+main() {
+  local cmd="${1:-menu}"; shift || true
+  case "$cmd" in
+    up)       cmd_up "$@";;
+    down)     cmd_down;;
+    status|ps) cmd_status;;
+    targets)  cmd_targets;;
+    shell|sh) cmd_shell "$@";;
+    ui|web)   cmd_ui "$@";;
+    logs)     cmd_logs "$@";;
+    restart)  cmd_restart "$@";;
+    build)    cmd_build;;
+    check|doctor) cmd_check;;
+    clean)    cmd_clean;;
+    menu)     if [[ -t 0 ]]; then menu; else usage; fi;;
+    help|-h|--help) usage;;
+    *) err "unknown command: $cmd"; echo; usage; exit 1;;
+  esac
+}
+main "$@"

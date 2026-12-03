@@ -1,0 +1,84 @@
+# RAFFPOYB Cyber Lab — isolated sandbox for AUTHORIZED security experiments.
+#
+# Safety model (read docs/02-rules-of-engagement.md before using):
+#   * All targets are INTENTIONALLY vulnerable apps that you host yourself.
+#   * `labnet` is `internal: true`  => targets have NO outbound internet access,
+#     so a compromised box cannot "call home" or be used to pivot onto the net.
+#   * UI ports are published to 127.0.0.1 ONLY (never 0.0.0.0), so nothing is
+#     reachable from your LAN or the internet.
+#   * The attacker `toolbox` lives on the same isolated network as the targets.
+#
+# Quick start:   ./bin/lab up        (or: make up)
+# Web control:   ./bin/lab ui        (or: make ui)
+
+name: raffpoyb-lab
+
+networks:
+  labnet:
+    driver: bridge
+    internal: true          # <- no egress. This is the containment boundary.
+
+volumes:
+  loot:
+
+services:
+  # ───────────────────────── Attacker toolbox ─────────────────────────
+  toolbox:
+    build: ./toolbox
+    image: raffpoyb-lab/toolbox:latest
+    container_name: lab-toolbox
+    hostname: toolbox
+    networks: [labnet]
+    cap_add: ["NET_ADMIN", "NET_RAW"]   # nmap raw sockets / ping
+    working_dir: /loot
+    volumes:
+      - ./loot:/loot                    # findings persist on the host
+    tty: true
+    stdin_open: true
+    command: ["sleep", "infinity"]
+    restart: unless-stopped
+
+  # ───────────────────────── Web app targets ──────────────────────────
+  dvwa:
+    image: ghcr.io/digininja/dvwa:latest
+    container_name: lab-dvwa
+    hostname: dvwa
+    networks: [labnet]
+    ports:
+      - "127.0.0.1:8081:80"
+    restart: unless-stopped
+
+  juiceshop:
+    image: bkimminich/juice-shop:latest
+    container_name: lab-juiceshop
+    hostname: juiceshop
+    networks: [labnet]
+    ports:
+      - "127.0.0.1:8082:3000"
+    restart: unless-stopped
+
+  # Heavier web target — opt in with:  ./bin/lab up --web-extra  (or --all)
+  webgoat:
+    image: webgoat/webgoat:latest
+    container_name: lab-webgoat
+    hostname: webgoat
+    profiles: ["web-extra"]
+    networks: [labnet]
+    ports:
+      - "127.0.0.1:8083:8080"           # WebGoat
+      - "127.0.0.1:9090:9090"           # WebWolf
+    restart: unless-stopped
+
+  # ──────────────────── Network / host target ─────────────────────────
+  # Intentionally weak box for nmap / enumeration / password-auditing
+  # practice. NOT published to the host — reach it only from the toolbox:
+  #     ./bin/lab shell   ->   nmap weak-target
+  # Opt in with:  ./bin/lab up --net  (or --all)
+  weak-target:
+    build: ./targets/weak-target
+    image: raffpoyb-lab/weak-target:latest
+    container_name: lab-weak-target
+    hostname: weak-target
+    profiles: ["net"]
+    networks: [labnet]
+    restart: unless-stopped
