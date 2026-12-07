@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Breakpoint Tennis Engine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+<style>
+/* =====================================================================
+   BREAKPOINT — single dark "quant terminal" world.
+   Palette: petrol-ink base · clay-amber (Player A / brand) · hard-court
+   aqua (Player B / data) · green/red reserved for status only.
+   Type: Bricolage Grotesque (display) · Instrument Sans (ui) · JetBrains Mono (data)
+   Layout: sticky deck → summary tiles → pick-card grid → model & tracker drawers
+   ===================================================================== */
+:root{
+  color-scheme: dark;
+  --bg:#0a1113; --plane:#070d0e;
+  --surface:#0f1a1c; --surface-2:#13211f; --input:#0c1517;
+  --line:rgba(255,255,255,.08); --line-2:rgba(255,255,255,.14);
+  --ink:#e9f1ef; --dim:#93a6a2; --faint:#61726f;
+  --amber:#e3a24d; --amber-2:#f0b76b; --amber-soft:rgba(227,162,77,.14);
+  --aqua:#30cabb; --aqua-2:#5fe0d3; --aqua-soft:rgba(48,202,187,.13);
+  --good:#4ad66d; --good-soft:rgba(74,214,109,.14);
+  --warn:#fbb315; --warn-soft:rgba(251,179,21,.14);
+  --bad:#ec5a5a; --bad-soft:rgba(236,90,90,.14);
+  --r:14px; --r-sm:9px; --r-lg:20px;
+  --sh:0 1px 0 rgba(255,255,255,.03) inset, 0 12px 34px -20px rgba(0,0,0,.8);
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --disp:"Bricolage Grotesque",system-ui,sans-serif;
+  --ui:"Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:var(--bg); color:var(--ink); font-family:var(--ui);
+  font-size:15px; line-height:1.5; -webkit-font-smoothing:antialiased;
+  letter-spacing:.005em; min-height:100%;
+}
+/* faint tennis-court motif on the page plane */
+body::before{
+  content:""; position:fixed; inset:0; z-index:0; pointer-events:none;
+  background:
+    linear-gradient(90deg,transparent calc(50% - 1px),rgba(48,202,187,.05) 50%,transparent calc(50% + 1px)),
+    linear-gradient(0deg, rgba(255,255,255,.028) 1px, transparent 1px) 0 0/100% 92px,
+    radial-gradient(1200px 520px at 50% -8%, rgba(48,202,187,.06), transparent 60%),
+    radial-gradient(900px 500px at 92% 4%, rgba(227,162,77,.05), transparent 55%);
+  mask:linear-gradient(180deg,#000 0,#000 70%,transparent 100%);
+}
+#app{position:relative; z-index:1; max-width:1320px; margin:0 auto; padding:0 22px 96px}
+a{color:var(--aqua-2); text-decoration:none}
+a:hover{text-decoration:underline}
+h1,h2,h3{font-family:var(--disp); margin:0; line-height:1.05; letter-spacing:-.01em; text-wrap:balance}
+button{font-family:var(--ui); cursor:pointer}
+:focus-visible{outline:2px solid var(--aqua); outline-offset:2px; border-radius:6px}
+.mono{font-family:var(--mono); font-variant-numeric:tabular-nums}
+.dim{color:var(--dim)} .faint{color:var(--faint)}
+
+/* ---------- top bar ---------- */
+.topbar{
+  position:sticky; top:0; z-index:40; display:flex; align-items:center; gap:18px;
+  padding:16px 2px 14px; margin-bottom:14px;
+  background:linear-gradient(180deg,var(--bg) 62%,rgba(10,17,19,.0));
+  backdrop-filter:blur(2px);
+}
+.brand{display:flex; align-items:center; gap:12px}
+.ball{width:30px; height:30px; border-radius:50%;
+  background:radial-gradient(circle at 34% 30%,var(--amber-2),#b97d2c 72%);
+  box-shadow:0 0 0 1px rgba(255,255,255,.12), 0 0 22px -4px var(--amber);
+  position:relative; flex:none}
+.ball::after{content:""; position:absolute; inset:0; border-radius:50%;
+  background:
+   radial-gradient(14px 20px at -3px 50%, transparent 46%, rgba(255,255,255,.5) 47% 49%, transparent 50%),
+   radial-gradient(14px 20px at 33px 50%, transparent 46%, rgba(255,255,255,.5) 47% 49%, transparent 50%)}
+.wordmark{font-family:var(--disp); font-weight:800; font-size:22px; letter-spacing:-.02em}
+.wordmark b{color:var(--amber)}
+.tagline{font-size:11px; letter-spacing:.22em; text-transform:uppercase; color:var(--faint); font-family:var(--mono)}
+.topbar .spacer{flex:1}
+.statchip{display:flex; align-items:center; gap:7px; font-family:var(--mono); font-size:11.5px;
+  color:var(--dim); padding:7px 11px; border:1px solid var(--line); border-radius:999px; background:var(--surface)}
+.statchip .led{width:7px; height:7px; border-radius:50%; background:var(--good); box-shadow:0 0 8px var(--good)}
+.statchip.cold .led{background:var(--faint); box-shadow:none}
+.ver{font-family:var(--mono); font-size:11px; color:var(--faint)}
+@media(max-width:620px){ .tagline,.ver{display:none} }
+
+/* ---------- panels / cards ---------- */
+.panel{background:var(--surface); border:1px solid var(--line); border-radius:var(--r); box-shadow:var(--sh)}
+.deck{display:flex; flex-wrap:wrap; align-items:center; gap:14px 18px; padding:14px 16px; margin-bottom:16px}
+.seg{display:inline-flex; background:var(--input); border:1px solid var(--line); border-radius:11px; padding:4px; gap:2px}
+.seg button{border:0; background:transparent; color:var(--dim); font-weight:600; font-size:13px;
+  padding:8px 13px; border-radius:8px; display:flex; align-items:center; gap:7px; transition:.14s}
+.seg button:hover{color:var(--ink)}
+.seg button[aria-selected="true"]{background:var(--surface-2); color:var(--ink); box-shadow:0 0 0 1px var(--line-2)}
+.seg .ic{font-size:14px}
+.deck .spacer{flex:1}
+.ctl{display:flex; align-items:center; gap:10px; font-size:13px; color:var(--dim)}
+.ctl label{white-space:nowrap}
+input[type=range]{-webkit-appearance:none; appearance:none; height:4px; width:140px; border-radius:3px;
+  background:linear-gradient(90deg,var(--aqua),var(--amber)); outline-offset:4px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none; width:16px; height:16px; border-radius:50%;
+  background:var(--ink); border:3px solid var(--surface); box-shadow:0 0 0 1px var(--line-2); cursor:pointer}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--ink);border:3px solid var(--surface);box-shadow:0 0 0 1px var(--line-2);cursor:pointer}
+.switch{position:relative; width:40px; height:22px; flex:none}
+.switch input{position:absolute; opacity:0; width:100%; height:100%; margin:0; cursor:pointer}
+.switch .track{position:absolute; inset:0; background:var(--input); border:1px solid var(--line); border-radius:999px; transition:.16s}
+.switch .knob{position:absolute; top:3px; left:3px; width:14px; height:14px; border-radius:50%; background:var(--faint); transition:.16s}
+.switch input:checked + .track{background:var(--aqua-soft); border-color:var(--aqua)}
+.switch input:checked + .track + .knob{left:21px; background:var(--aqua); box-shadow:0 0 10px var(--aqua)}
+.btn{border:1px solid var(--line-2); background:var(--surface-2); color:var(--ink); font-weight:600;
+  font-size:13px; padding:9px 14px; border-radius:10px; transition:.14s; display:inline-flex; align-items:center; gap:7px}
+.btn:hover{border-color:var(--aqua); color:#fff}
+.btn.primary{background:var(--amber); border-color:var(--amber); color:#241603}
+.btn.primary:hover{background:var(--amber-2)}
+.btn.ghost{background:transparent}
+.btn.sm{padding:6px 10px; font-size:12px; border-radius:8px}
+
+/* ---------- source input panels ---------- */
+.src{display:none; padding:18px 16px; margin-bottom:16px}
+.src.on{display:block; animation:fade .22s ease}
+@keyframes fade{from{opacity:0; transform:translateY(4px)} to{opacity:1; transform:none}}
+.src h3{font-size:15px; margin-bottom:4px}
+.src .lede{color:var(--dim); font-size:13.5px; margin:0 0 14px; max-width:68ch}
+textarea,input[type=text],input[type=password],select{
+  width:100%; background:var(--input); color:var(--ink); border:1px solid var(--line);
+  border-radius:10px; padding:11px 12px; font-family:var(--mono); font-size:12.5px; resize:vertical}
+textarea:focus,input:focus,select:focus{border-color:var(--aqua); outline:none}
+label.fld{display:block; font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:var(--faint); margin:0 0 6px; font-family:var(--mono)}
+.row{display:flex; gap:12px; flex-wrap:wrap}
+.row > *{flex:1; min-width:120px}
+.hint{font-size:12px; color:var(--faint); margin-top:8px}
+.err{color:var(--bad); font-family:var(--mono); font-size:12.5px; margin-top:10px; white-space:pre-wrap}
+details.help{margin-top:12px; border-top:1px solid var(--line); padding-top:12px}
+details.help summary{cursor:pointer; color:var(--aqua-2); font-size:13px; font-weight:600}
+pre.code{background:var(--plane); border:1px solid var(--line); border-radius:10px; padding:12px;
+  overflow-x:auto; font-family:var(--mono); font-size:12px; color:#cfe6e2; margin:10px 0}
+.kv{display:grid; grid-template-columns:auto 1fr; gap:4px 14px; font-family:var(--mono); font-size:12.5px; color:var(--dim)}
+.kv b{color:var(--amber)}
+
+/* builder */
+.build-grid{display:grid; grid-template-columns:1fr 1fr; gap:16px}
+.pcol{background:var(--input); border:1px solid var(--line); border-radius:12px; padding:14px}
+.pcol.a{border-top:2px solid var(--amber)} .pcol.b{border-top:2px solid var(--aqua)}
+.pcol h4{font-family:var(--disp); font-size:14px; margin:0 0 12px; display:flex; align-items:center; gap:8px}
+.dot{width:9px; height:9px; border-radius:50%} .dot.a{background:var(--amber)} .dot.b{background:var(--aqua)}
+.mini{font-size:12px} .mini label.fld{margin-bottom:4px}
+.build-grid input{font-size:12px; padding:8px 10px}
+@media(max-width:720px){ .build-grid{grid-template-columns:1fr} }
+
+/* ---------- summary tiles ---------- */
+.tiles{display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:18px}
+.tile{padding:15px 16px}
+.tile .lab{font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--faint); font-family:var(--mono)}
+.tile .val{font-size:30px; font-weight:600; margin-top:8px; line-height:1; font-family:var(--mono)}
+.tile .sub{font-size:12.5px; color:var(--dim); margin-top:7px}
+.tile .val.hero{font-size:40px; color:var(--amber)}
+@media(max-width:860px){ .tiles{grid-template-columns:repeat(2,1fr)} }
+@media(max-width:440px){ .tiles{grid-template-columns:1fr} }
+
+/* ---------- section head ---------- */
+.shead{display:flex; align-items:baseline; gap:12px; margin:26px 2px 14px}
+.shead h2{font-size:19px} .shead .count{font-family:var(--mono); color:var(--faint); font-size:13px}
+.shead .spacer{flex:1}
+
+/* ---------- pick card ---------- */
+.board{display:grid; grid-template-columns:repeat(auto-fill,minmax(392px,1fr)); gap:16px}
+@media(max-width:460px){ .board{grid-template-columns:1fr} }
+.card{padding:0; overflow:hidden; display:flex; flex-direction:column}
+.card.notplay{opacity:.74}
+.card-top{display:flex; align-items:center; gap:10px; padding:13px 15px; border-bottom:1px solid var(--line); flex-wrap:wrap}
+.evt{font-size:12.5px; color:var(--dim); font-family:var(--mono)}
+.evt b{color:var(--ink); font-weight:500}
+.chips{display:flex; gap:6px; flex-wrap:wrap}
+.chip{font-family:var(--mono); font-size:10.5px; letter-spacing:.04em; padding:3px 8px; border-radius:999px;
+  border:1px solid var(--line); color:var(--dim); white-space:nowrap}
+.chip.surface{border-color:var(--amber); color:var(--amber)}
+.grade{margin-left:auto; display:flex; align-items:center; gap:7px; font-family:var(--mono); font-size:12px; font-weight:700;
+  padding:5px 10px; border-radius:999px}
+.grade.good{color:var(--good); background:var(--good-soft); border:1px solid rgba(74,214,109,.4)}
+.grade.warn{color:var(--warn); background:var(--warn-soft); border:1px solid rgba(251,179,21,.4)}
+.grade.bad{color:var(--bad); background:var(--bad-soft); border:1px solid rgba(236,90,90,.4)}
+
+.players{display:flex; align-items:stretch; padding:14px 15px 4px; gap:12px}
+.pl{flex:1; min-width:0}
+.pl .nm{font-family:var(--disp); font-weight:700; font-size:17px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.pl .rk{font-family:var(--mono); font-size:11.5px; color:var(--faint); margin-top:2px}
+.pl.a .bar-k{color:var(--amber)} .pl.b{text-align:right} .pl.b .bar-k{color:var(--aqua)}
+.vs{align-self:center; font-family:var(--mono); font-size:11px; color:var(--faint); padding:0 2px}
+
+/* gauge */
+.gauge-wrap{display:flex; justify-content:center; padding:4px 0 2px}
+.gauge{position:relative; width:230px; height:150px}
+.gauge svg{display:block; width:100%; height:100%; overflow:visible}
+.gauge .ctr{position:absolute; left:0; right:0; top:52%; transform:translateY(-50%); text-align:center}
+.gauge .pc{font-family:var(--mono); font-size:38px; font-weight:700; line-height:1}
+.gauge .wn{font-family:var(--disp); font-weight:700; font-size:14px; margin-top:3px; white-space:nowrap}
+.gauge .cap{font-family:var(--mono); font-size:9.5px; letter-spacing:.2em; text-transform:uppercase; color:var(--faint); margin-top:5px}
+
+/* probability split legend */
+.splitleg{display:flex; justify-content:space-between; font-family:var(--mono); font-size:12px; padding:2px 16px 10px; color:var(--dim)}
+.splitleg .a-v{color:var(--amber)} .splitleg .b-v{color:var(--aqua)}
+
+/* tug of war */
+.tug{padding:6px 15px 4px; border-top:1px solid var(--line)}
+.tug-h{display:flex; justify-content:space-between; font-family:var(--mono); font-size:10px; letter-spacing:.14em;
+  text-transform:uppercase; color:var(--faint); padding:9px 0 7px}
+.tug-h .mid{color:var(--dim)}
+.twrow{display:grid; grid-template-columns:96px 1fr 58px; align-items:center; gap:10px; padding:4.5px 0}
+.twrow .tl{font-size:11.5px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.twrow.off .tl{color:var(--faint)}
+.twbar{position:relative; height:12px; background:var(--input); border-radius:3px; overflow:hidden}
+.twbar::after{content:""; position:absolute; left:50%; top:0; bottom:0; width:1px; background:var(--line-2)}
+.twbar i{position:absolute; top:2px; bottom:2px; display:block; border-radius:2px}
+.twbar i.toA{right:50%; background:linear-gradient(90deg,transparent,var(--amber)); border-radius:2px 1px 1px 2px; margin-right:1px}
+.twbar i.toB{left:50%; background:linear-gradient(90deg,var(--aqua),transparent); border-radius:1px 2px 2px 1px; margin-left:1px}
+.twrow .te{font-family:var(--mono); font-size:11.5px; text-align:right; font-variant-numeric:tabular-nums}
+.twrow .te.a{color:var(--amber)} .twrow .te.b{color:var(--aqua)} .twrow .te.z{color:var(--faint)}
+.twrow[title]{cursor:help}
+
+/* read-out */
+.readout{padding:13px 15px; border-top:1px solid var(--line); background:rgba(255,255,255,.012)}
+.readout .head{font-size:13.5px; line-height:1.55}
+.readout .head b{color:var(--ink)}
+.rbul{list-style:none; margin:11px 0 0; padding:0; display:flex; flex-direction:column; gap:8px}
+.rbul li{display:grid; grid-template-columns:auto 1fr; gap:9px; align-items:start; font-size:12.5px; color:var(--dim)}
+.rbul .elo{font-family:var(--mono); font-size:11px; font-weight:700; padding:2px 7px; border-radius:6px;
+  background:var(--surface-2); border:1px solid var(--line); white-space:nowrap}
+.rbul .elo.up{color:var(--good)} .rbul .elo.dn{color:var(--bad)}
+.caveat{margin-top:11px; font-size:12px; color:var(--faint); border-left:2px solid var(--line-2); padding-left:10px}
+
+/* completeness meter */
+.meter{display:flex; align-items:center; gap:9px; margin-top:11px; font-family:var(--mono); font-size:11px; color:var(--faint)}
+.meter .track{flex:1; height:5px; background:var(--input); border-radius:3px; overflow:hidden}
+.meter .fill{height:100%; background:linear-gradient(90deg,var(--bad),var(--warn),var(--good))}
+
+/* value row */
+.value{display:grid; grid-template-columns:repeat(4,1fr); gap:1px; background:var(--line); border-top:1px solid var(--line)}
+.value div{background:var(--surface); padding:9px 10px; text-align:center}
+.value .k{font-family:var(--mono); font-size:9.5px; letter-spacing:.1em; text-transform:uppercase; color:var(--faint)}
+.value .v{font-family:var(--mono); font-size:15px; font-weight:700; margin-top:3px}
+.value .v.pos{color:var(--good)} .value .v.neg{color:var(--bad)}
+
+/* card actions */
+.actions{display:flex; gap:8px; padding:11px 15px; border-top:1px solid var(--line)}
+.actions .btn{flex:1; justify-content:center}
+
+/* ---------- drawers (model / tracker) ---------- */
+.drawer{display:none; padding:18px 18px 20px; margin-top:16px}
+.drawer.on{display:block; animation:fade .22s ease}
+.drawer h2{font-size:18px; margin-bottom:4px}
+.drawer .lede{color:var(--dim); font-size:13.5px; margin:0 0 16px; max-width:74ch}
+.weights{display:grid; grid-template-columns:repeat(2,1fr); gap:14px 22px}
+@media(max-width:640px){ .weights{grid-template-columns:1fr} }
+.wrow{display:grid; grid-template-columns:150px 1fr 40px; align-items:center; gap:12px}
+.wrow .wl{font-size:13px}
+.wrow .wv{font-family:var(--mono); font-size:12.5px; color:var(--amber); text-align:right}
+.wrow input[type=range]{width:100%; background:var(--line-2)}
+.method{margin-top:18px; font-size:13px; color:var(--dim); line-height:1.6; max-width:80ch}
+.method code{font-family:var(--mono); background:var(--input); padding:1px 6px; border-radius:5px; color:var(--aqua-2); font-size:12px}
+
+.tbl{width:100%; border-collapse:collapse; font-size:13px}
+.tbl th{font-family:var(--mono); font-size:10.5px; letter-spacing:.1em; text-transform:uppercase; color:var(--faint); text-align:left; padding:8px 10px; border-bottom:1px solid var(--line)}
+.tbl td{padding:9px 10px; border-bottom:1px solid var(--line); vertical-align:middle}
+.tbl td.mono{font-variant-numeric:tabular-nums}
+.tbl .res{display:inline-flex; gap:4px}
+.tbl .rb{border:1px solid var(--line); background:var(--input); color:var(--dim); border-radius:6px; padding:3px 8px; font-size:11px; font-weight:700; font-family:var(--mono)}
+.tbl .rb.win.on{background:var(--good-soft); border-color:var(--good); color:var(--good)}
+.tbl .rb.loss.on{background:var(--bad-soft); border-color:var(--bad); color:var(--bad)}
+.trk-stats{display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:16px}
+@media(max-width:640px){ .trk-stats{grid-template-columns:repeat(2,1fr)} }
+.empty{color:var(--faint); font-size:13px; padding:18px; text-align:center; font-family:var(--mono)}
+
+/* toast */
+#toast{position:fixed; left:50%; bottom:26px; transform:translateX(-50%) translateY(20px); z-index:80;
+  background:var(--surface-2); border:1px solid var(--aqua); color:var(--ink); padding:11px 18px; border-radius:11px;
+  font-size:13px; opacity:0; pointer-events:none; transition:.2s; box-shadow:0 14px 40px -14px #000}
+#toast.on{opacity:1; transform:translateX(-50%) translateY(0)}
+
+/* footer */
+footer{margin-top:40px; padding-top:20px; border-top:1px solid var(--line); color:var(--faint); font-size:12px; line-height:1.7}
+footer .big{color:var(--dim); font-size:12.5px}
+footer a{color:var(--faint)}
+
+@media(prefers-reduced-motion:reduce){ *{animation:none!important; transition:none!important} }
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="ball" aria-hidden="true"></div>
+      <div>
+        <div class="wordmark">BREAK<b>POINT</b></div>
+        <div class="tagline">Tennis Outcome Engine</div>
+      </div>
+    </div>
+    <div class="spacer"></div>
+    <span class="ver" id="verChip">engine v—</span>
+    <span class="statchip cold" id="dataChip"><span class="led"></span><span id="dataChipTxt">No data</span></span>
+    <span class="statchip"><span class="led"></span><span class="mono" id="clock">--:--:--</span></span>
+  </header>
+
+  <!-- control deck -->
+  <section class="panel deck">
+    <div class="seg" role="tablist" aria-label="Data source">
+      <button role="tab" data-src="sample" aria-selected="true"><span class="ic">◆</span>Sample slate</button>
+      <button role="tab" data-src="paste" aria-selected="false"><span class="ic">▤</span>Paste data</button>
+      <button role="tab" data-src="build" aria-selected="false"><span class="ic">✎</span>Build a match</button>
+      <button role="tab" data-src="api" aria-selected="false"><span class="ic">⚿</span>API &amp; data pull</button>
+    </div>
+    <div class="spacer"></div>
+    <div class="ctl">
+      <label for="thresh">Min edge</label>
+      <input type="range" id="thresh" min="0" max="40" step="1" value="18" />
+      <span class="mono" id="threshVal" style="color:var(--amber); width:34px">18%</span>
+    </div>
+    <div class="ctl">
+      <label for="playOnly">Playable only</label>
+      <span class="switch"><input type="checkbox" id="playOnly" /><span class="track"></span><span class="knob"></span></span>
+    </div>
+    <button class="btn ghost sm" id="btnModel">⚙ Model</button>
+    <button class="btn ghost sm" id="btnTracker">▦ Tracker</button>
+  </section>
+
+  <!-- source panels -->
+  <section class="panel src" id="src-sample">
+    <h3>Sample slate loaded</h3>
+    <p class="lede">A four-match demonstration slate with illustrative figures (fictional players), so you can see every part of the engine working. Switch to <b>Paste data</b> or <b>Build a match</b> to run your own.</p>
+    <button class="btn primary sm" id="reloadSample">↻ Reload sample slate</button>
+  </section>
+
+  <section class="panel src" id="src-paste">
+    <h3>Paste a match or a day's slate</h3>
+    <p class="lede">Paste JSON — one match object, or an array of them. Every field except the two names is optional; the engine tells you how complete each read was and discounts confidence when data is thin.</p>
+    <textarea id="pasteBox" rows="12" spellcheck="false" placeholder='[ { "tournament": "...", "surface": "Clay", "players": [ {"name":"A","rank":4, ...}, {"name":"B","rank":20, ...} ] } ]'></textarea>
+    <div class="row" style="margin-top:12px; flex:0">
+      <button class="btn primary" id="runPaste" style="flex:0">▶ Analyse slate</button>
+      <button class="btn ghost sm" id="fillExample" style="flex:0">Insert example JSON</button>
+    </div>
+    <div class="err" id="pasteErr"></div>
+    <details class="help">
+      <summary>Field reference — what each input does</summary>
+      <div class="kv" style="margin-top:12px">
+        <b>rank</b><span>ATP/WTA ranking (the Elo anchor). Lower = stronger.</span>
+        <b>surfaceWinPct</b><span>Career win rate on this surface (0–1 or 0–100). Heaviest real signal.</span>
+        <b>surfaceMatches</b><span>Matches played on the surface (experience bonus).</span>
+        <b>last15</b><span>Recent results oldest→newest, e.g. "WWLWWLW". Recency-weighted.</span>
+        <b>fitnessPct</b><span>1.0 = fully fit. Below 1 applies an injury discount.</span>
+        <b>injury</b><span>Short note, e.g. "left thigh". Adds a knock penalty.</span>
+        <b>fatigue</b><span>{ daysRest, matchesLast14, setsLast14, minutesLast7, retiredRecently }</span>
+        <b>serve</b><span>{ acePct, firstServeWonPct, bpSavedPct, returnPtsWonPct } (0–1)</span>
+        <b>motivation</b><span>{ careerStakes 0–10, defendingPoints true/false }</span>
+        <b>h2hWins</b><span>This player's wins in the head-to-head.</span>
+        <b>weather</b><span>Match level: { tempC, windKph, humidity, condition, session }</span>
+        <b>tier / surface / round / indoor</b><span>Match context. indoor neutralises weather.</span>
+        <b>odds</b><span>Optional { a, b } decimal odds → implied %, edge, EV, ¼-Kelly.</span>
+      </div>
+    </details>
+  </section>
+
+  <section class="panel src" id="src-build">
+    <h3>Build a single match</h3>
+    <p class="lede">Fill what you know and the engine scores it live. Leave the rest blank — it will say how complete the read was.</p>
+    <div class="row" style="margin-bottom:14px">
+      <div><label class="fld">Tournament</label><input type="text" id="b_event" value="Custom event" /></div>
+      <div style="flex:0; min-width:150px"><label class="fld">Surface</label>
+        <select id="b_surface"><option>Hard</option><option>Clay</option><option>Grass</option><option>Carpet</option></select></div>
+      <div style="flex:0; min-width:140px"><label class="fld">Tier</label>
+        <select id="b_tier"><option>Grand Slam</option><option>Masters 1000</option><option>WTA 1000</option><option>ATP 500</option><option>WTA 500</option><option>ATP 250</option><option>WTA 250</option><option selected>Other</option><option>Challenger</option></select></div>
+      <div style="flex:0; min-width:110px"><label class="fld">Round</label><input type="text" id="b_round" value="R16" /></div>
+      <div style="flex:0; min-width:120px"><label class="fld">Indoor?</label>
+        <select id="b_indoor"><option value="false">Outdoor</option><option value="true">Indoor</option></select></div>
+    </div>
+    <div class="row" style="margin-bottom:14px">
+      <div><label class="fld">Temp °C</label><input type="text" id="b_temp" placeholder="e.g. 28" /></div>
+      <div><label class="fld">Wind kph</label><input type="text" id="b_wind" placeholder="e.g. 18" /></div>
+      <div><label class="fld">Humidity %</label><input type="text" id="b_hum" placeholder="e.g. 55" /></div>
+      <div><label class="fld">Session</label><select id="b_sess"><option value="">—</option><option>Day</option><option>Night</option></select></div>
+    </div>
+    <div class="build-grid" id="buildPlayers"><!-- player columns injected --></div>
+    <div class="row" style="margin-top:14px; flex:0">
+      <button class="btn primary" id="runBuild" style="flex:0">▶ Score this match</button>
+      <button class="btn ghost sm" id="addBuild" style="flex:0">+ Add to current slate</button>
+    </div>
+  </section>
+
+  <section class="panel src" id="src-api">
+    <h3>Sportradar key &amp; data pull</h3>
+    <p class="lede">Paste your key once — it is stored only in <b>this browser</b> (localStorage), never sent anywhere by this page. This sandbox cannot call the Sportradar API directly, so the engine runs on the data you pull: use the ready-made command below, then paste the JSON into <b>Paste data</b>. <span id="apiGuess"></span></p>
+    <div class="row" style="margin-bottom:12px">
+      <div style="flex:2"><label class="fld">Sportradar API key (x-api-key)</label>
+        <input type="password" id="apiKey" placeholder="paste key…" autocomplete="off" /></div>
+      <div style="flex:0; min-width:120px"><label class="fld">Access</label>
+        <select id="apiAccess"><option value="trial">trial</option><option value="production">production</option></select></div>
+      <div style="flex:0; align-self:flex-end"><button class="btn sm" id="apiShow">show</button></div>
+      <div style="flex:0; align-self:flex-end"><button class="btn sm" id="apiSave">save</button></div>
+    </div>
+    <div class="row" style="margin-bottom:6px">
+      <div style="flex:2"><label class="fld">Feed</label>
+        <select id="apiFeed">
+          <option value="schedules/{date}/summaries.json">Daily summaries — all matches on a date</option>
+          <option value="schedules/live/summaries.json">Live summaries — in-play now</option>
+          <option value="rankings.json">Rankings — ATP &amp; WTA</option>
+          <option value="sport_events/{id}/summary.json">Match summary — one event id</option>
+          <option value="competitors/{id}/profile.json">Competitor profile — one player</option>
+        </select></div>
+      <div style="flex:1"><label class="fld">Date / id</label><input type="text" id="apiParam" value="2026-12-07" /></div>
+    </div>
+    <label class="fld" style="margin-top:12px">Ready-to-run pull command</label>
+    <pre class="code" id="apiCmd">…</pre>
+    <div class="row" style="flex:0">
+      <button class="btn sm" id="apiCopy" style="flex:0">⧉ Copy command</button>
+      <span class="hint" style="align-self:center">Run it in a terminal → copy the JSON output → paste into the <b>Paste data</b> tab.</span>
+    </div>
+    <details class="help">
+      <summary>Why not a live button, and the faster automated route</summary>
+      <p class="hint" style="line-height:1.7; margin-top:10px">
+        Published pages run in a locked sandbox that blocks network calls to other hosts — including Sportradar — so no page can hold your key and fetch live without a tiny server of your own. The repo ships <code style="font-family:var(--mono)">fetch_sportradar.mjs</code>: give it your key and a date and it pulls the day's matches and prints a slate already shaped for this engine, ready to paste. Sportradar's raw summary feed is far richer than the engine needs; the helper maps the useful fields (rank, surface form, fatigue, H2H) and leaves the rest blank, which the completeness meter then reflects honestly.
+      </p>
+    </details>
+  </section>
+
+  <!-- summary -->
+  <section class="tiles" id="tiles" hidden></section>
+
+  <!-- board -->
+  <div class="shead" id="boardHead" hidden>
+    <h2>Picks</h2><span class="count" id="boardCount"></span>
+    <div class="spacer"></div>
+    <span class="count" id="filterNote"></span>
+  </div>
+  <section class="board" id="board"></section>
+
+  <!-- model drawer -->
+  <section class="panel drawer" id="modelPanel">
+    <h2>Model weights &amp; method</h2>
+    <p class="lede">Each slider is how much that factor is allowed to move a match, as a multiplier on the research default (1.00). Set a factor to 0 to ignore it. Changes re-score the slate instantly.</p>
+    <div class="weights" id="weights"></div>
+    <div class="row" style="flex:0; margin-top:16px">
+      <button class="btn sm" id="resetWeights" style="flex:0">↺ Reset to research defaults</button>
+    </div>
+    <div class="method">
+      <p><b>How a pick is made.</b> Every match collapses to one number <code>D</code> — the net rating edge toward player A in Elo points. Ranking sets the anchor (<code>base = 2100 − 130·ln(rank)</code>); then eight researched factors each add a signed Elo delta, scaled by its weight and by how complete your data is. The win probability is the standard Elo expectation <code>P = 1 / (1 + 10^(−D/400))</code>, capped at 95% because no single match is a certainty.</p>
+      <p><b>Why it leans on surface and form.</b> A surface-aware Elo expectation is the public method that tracks the betting market most closely — roughly 75% straight-up accuracy on strong matchups, with surface weighting (FiveThirtyEight's hard-court blend is 0.71 overall + 0.29 surface Elo) adding the most on the men's tour. Form, fitness and freshness are the situational edges a bettor normally spends hours assembling by hand.</p>
+      <p><b>How "high win rate" is actually won.</b> Not by predicting every match — by <i>only playing the ones with a real edge.</i> The engine grades each pick and the <b>Min edge</b> filter hides anything below your cut-off, so a disciplined, selective card is the default, not an afterthought. Thin data shrinks confidence toward the ranking anchor rather than bluffing a number.</p>
+    </div>
+  </section>
+
+  <!-- tracker drawer -->
+  <section class="panel drawer" id="trackerPanel">
+    <h2>Pick tracker</h2>
+    <p class="lede">Log a pick, then mark it W or L once it settles. Your record, win rate and ROI are kept in this browser so you can see whether the engine is actually earning. Assumes 1 unit per pick (at the stored odds, if any).</p>
+    <div class="trk-stats" id="trkStats"></div>
+    <table class="tbl" id="trkTable"><thead><tr>
+      <th>Logged</th><th>Pick</th><th>Match</th><th class="mono">Prob</th><th class="mono">Odds</th><th>Result</th><th></th>
+    </tr></thead><tbody id="trkBody"></tbody></table>
+    <div class="empty" id="trkEmpty">No picks logged yet. Hit “Log pick” on any card.</div>
+    <div class="row" style="flex:0; margin-top:14px">
+      <button class="btn ghost sm" id="clearTrk" style="flex:0; border-color:var(--bad); color:var(--bad)">Clear all logged picks</button>
+    </div>
+  </section>
+
+  <footer>
+    <p class="big">BREAKPOINT is a probability and research tool, not a guarantee. Tennis has upsets, withdrawals and bad days; the model outputs likelihoods, and even strong favourites lose.</p>
+    <p>Bet only what you can afford to lose, only where it is legal for you, and only if you are 18+ (21+ where required). Data quality is on you — rubbish in, rubbish out; the completeness meter shows how much the engine actually had to work with. Player figures in the sample slate are illustrative and fictional. “Sportradar” is a trademark of its owner; this tool is independent and not affiliated with or endorsed by it.</p>
+    <p class="faint" id="srcLine"></p>
+  </footer>
+</div>
+<div id="toast"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
