@@ -122,10 +122,11 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 @keyframes fade{from{opacity:0; transform:translateY(4px)} to{opacity:1; transform:none}}
 .src h3{font-size:15px; margin-bottom:4px}
 .src .lede{color:var(--dim); font-size:13.5px; margin:0 0 14px; max-width:68ch}
-textarea,input[type=text],input[type=password],select{
+textarea,input[type=text],input[type=password],input[type=date],input[type=time],select{
   width:100%; background:var(--input); color:var(--ink); border:1px solid var(--line);
   border-radius:10px; padding:11px 12px; font-family:var(--mono); font-size:12.5px; resize:vertical}
 textarea:focus,input:focus,select:focus{border-color:var(--aqua); outline:none}
+input[type=date]::-webkit-calendar-picker-indicator,input[type=time]::-webkit-calendar-picker-indicator{filter:invert(.7)}
 label.fld{display:block; font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:var(--faint); margin:0 0 6px; font-family:var(--mono)}
 .row{display:flex; gap:12px; flex-wrap:wrap}
 .row > *{flex:1; min-width:120px}
@@ -171,6 +172,9 @@ pre.code{background:var(--plane); border:1px solid var(--line); border-radius:10
 .card-top{display:flex; align-items:center; gap:10px; padding:13px 15px; border-bottom:1px solid var(--line); flex-wrap:wrap}
 .evt{font-size:12.5px; color:var(--dim); font-family:var(--mono)}
 .evt b{color:var(--ink); font-weight:500}
+.when{font-family:var(--mono); font-size:11px; color:var(--faint); white-space:nowrap}
+.when .rel{font-weight:700}
+.when .rel.future{color:var(--aqua)} .when .rel.live{color:var(--amber)} .when .rel.past{color:var(--faint)}
 .chips{display:flex; gap:6px; flex-wrap:wrap}
 .chip{font-family:var(--mono); font-size:10.5px; letter-spacing:.04em; padding:3px 8px; border-radius:999px;
   border:1px solid var(--line); color:var(--dim); white-space:nowrap}
@@ -353,6 +357,7 @@ footer a{color:var(--faint)}
         <b>motivation</b><span>{ careerStakes 0–10, defendingPoints true/false }</span>
         <b>h2hWins</b><span>This player's wins in the head-to-head.</span>
         <b>weather</b><span>Match level: { tempC, windKph, humidity, condition, session }</span>
+        <b>datetime</b><span>Match start — ISO "2026-12-07T14:00:00Z" or "2026-12-07 14:00". Shown with a live countdown.</span>
         <b>tier / surface / round / indoor</b><span>Match context. indoor neutralises weather.</span>
         <b>odds</b><span>Optional { a, b } decimal odds → implied %, edge, EV, ¼-Kelly.</span>
       </div>
@@ -364,6 +369,8 @@ footer a{color:var(--faint)}
     <p class="lede">Fill what you know and the engine scores it live. Leave the rest blank — it will say how complete the read was.</p>
     <div class="row" style="margin-bottom:14px">
       <div><label class="fld">Tournament</label><input type="text" id="b_event" value="Custom event" /></div>
+      <div style="flex:0; min-width:150px"><label class="fld">Date</label><input type="date" id="b_date" /></div>
+      <div style="flex:0; min-width:120px"><label class="fld">Time</label><input type="time" id="b_time" /></div>
       <div style="flex:0; min-width:150px"><label class="fld">Surface</label>
         <select id="b_surface"><option>Hard</option><option>Clay</option><option>Grass</option><option>Carpet</option></select></div>
       <div style="flex:0; min-width:140px"><label class="fld">Tier</label>

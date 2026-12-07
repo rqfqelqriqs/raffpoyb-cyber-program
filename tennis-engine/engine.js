@@ -150,6 +150,7 @@ export function normalizeMatch(raw = {}) {
       tier: raw.tier || "Other",
       surface: (raw.surface || "Hard"),
       round: raw.round || "",
+      datetime: raw.datetime ?? raw.startTime ?? raw.scheduled ?? raw.date ?? null,
       indoor: !!raw.indoor,
       weather: {
         tempC: num(w.tempC ?? w.temp, null),

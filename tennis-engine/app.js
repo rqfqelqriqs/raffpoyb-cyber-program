@@ -25,11 +25,47 @@ const $$ = (s, r=document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s==null?"":s).replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
 const fmtPct = (x) => Math.round(x*100);
 
+/* ---- match date/time ---- */
+function parseDT(s){
+  if(!s) return null;
+  // allow "2026-12-07 14:00" as well as ISO
+  const t = (typeof s==="string" && /^\d{4}-\d{2}-\d{2}[ ]\d/.test(s)) ? s.replace(" ","T") : s;
+  const d = new Date(t);
+  return isNaN(d.getTime()) ? null : d;
+}
+function fmtWhen(d){
+  const day = d.toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"});
+  const time = d.toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"});
+  return `${day} · ${time}`;
+}
+function relWhen(d){
+  const ms = d.getTime() - Date.now(), abs = Math.abs(ms), mins = Math.round(abs/60000);
+  if(abs < 45*60000) return { txt:"starting now", tone:"live" };
+  const h = Math.floor(mins/60), days = Math.floor(h/24);
+  let t = days>=1 ? `${days}d${h%24?` ${h%24}h`:""} ` : h>=1 ? `${h}h${mins%60?` ${mins%60}m`:""}` : `${mins}m`;
+  t = t.trim();
+  return ms>0 ? { txt:`in ${t}`, tone:"future" } : { txt:`${t} ago`, tone:"past" };
+}
+function whenHTML(dtRaw){
+  const d = parseDT(dtRaw); if(!d) return "";
+  const r = relWhen(d);
+  return `<span class="when" data-dt="${d.toISOString()}">${fmtWhen(d)} <span class="rel ${r.tone}">· ${r.txt}</span></span>`;
+}
+function refreshTimes(){
+  $$(".when[data-dt]").forEach(el=>{
+    const d = parseDT(el.dataset.dt); if(!d) return;
+    const r = relWhen(d);
+    el.innerHTML = `${fmtWhen(d)} <span class="rel ${r.tone}">· ${r.txt}</span>`;
+  });
+}
+
 /* --------------------------- sample slate -------------------------------- */
 /* Illustrative figures, fictional players — tuned to show a full grade spread. */
-function sampleSlate(){ return [
+function sampleSlate(){
+  const at = h => new Date(Date.now()+h*3600e3).toISOString();
+  return [
   {
-    tournament:"Côte Rouge Open", tier:"Masters 1000", surface:"Clay", round:"Quarter-final", indoor:false,
+    datetime: at(2.5), tournament:"Côte Rouge Open", tier:"Masters 1000", surface:"Clay", round:"Quarter-final", indoor:false,
     weather:{tempC:32,windKph:14,humidity:48,condition:"Sunny",session:"Day"},
     players:[
       {name:"Marcus Vale", rank:4, seed:3, surfaceWinPct:0.72, surfaceMatches:214, last15:"WWWWLWWWLWWWWLW", fitnessPct:1.0,
@@ -42,7 +78,7 @@ function sampleSlate(){ return [
     odds:{a:1.30, b:3.55}
   },
   {
-    tournament:"Harbor City Masters", tier:"Masters 1000", surface:"Hard", round:"Round of 16", indoor:false,
+    datetime: at(4.5), tournament:"Harbor City Masters", tier:"Masters 1000", surface:"Hard", round:"Round of 16", indoor:false,
     weather:{tempC:24,windKph:26,humidity:60,condition:"Breezy",session:"Night"},
     players:[
       {name:"Ivo Petránek", rank:22, surfaceWinPct:0.64, surfaceMatches:150, last15:"WWWWWLWWWWWLWWW", fitnessPct:1.0,
@@ -55,7 +91,7 @@ function sampleSlate(){ return [
     odds:{a:2.45, b:1.58}
   },
   {
-    tournament:"Kingsmere Grass Championships", tier:"ATP 500", surface:"Grass", round:"Semi-final", indoor:false,
+    datetime: at(7), tournament:"Kingsmere Grass Championships", tier:"ATP 500", surface:"Grass", round:"Semi-final", indoor:false,
     weather:{tempC:21,windKph:10,humidity:65,condition:"Overcast",session:"Day"},
     players:[
       {name:"Kai Brandt", rank:13, surfaceWinPct:0.71, surfaceMatches:96, last15:"WWLWWWLWWLWWLWW", fitnessPct:1.0,
@@ -65,7 +101,7 @@ function sampleSlate(){ return [
     ]
   },
   {
-    tournament:"Meridian Arena Finals", tier:"Finals", surface:"Hard", round:"Round robin", indoor:true,
+    datetime: at(27), tournament:"Meridian Arena Finals", tier:"Finals", surface:"Hard", round:"Round robin", indoor:true,
     players:[
       {name:"Noa Fält", rank:2, surfaceWinPct:0.81, surfaceMatches:240, last15:"WWLWWWWLWWLWWWL", fitnessPct:1.0,
        fatigue:{daysRest:2,matchesLast14:3,setsLast14:7}, serve:{acePct:0.13,firstServeWonPct:0.79,bpSavedPct:0.66,returnPtsWonPct:0.41}, h2hWins:4},
@@ -152,6 +188,7 @@ function card(p, idx){
   return `<article class="card panel ${p.playable?"":"notplay"}" data-idx="${idx}">
     <div class="card-top">
       <span class="evt"><b>${esc(m.meta.tournament)}</b></span>
+      ${whenHTML(m.meta.datetime)}
       <span class="grade ${p.grade.tone}">${p.grade.key==="—"?"◦":p.grade.key} · ${esc(p.grade.label)}</span>
     </div>
     <div class="chips" style="padding:0 15px; margin-top:11px">${chips}</div>
@@ -225,6 +262,7 @@ function render(){
   $("#dataChipTxt").textContent = res.count ? `${S.slateName} · ${res.count} match${res.count>1?"es":""}` : "No data";
 
   wireCards();
+  refreshTimes();
 }
 function tile(lab, val, sub, hero, color){
   return `<div class="tile panel"><div class="lab">${lab}</div>
@@ -353,9 +391,11 @@ function readBuild(){
     return { o, odds:n("odds") };
   };
   const A=pl("a"), B=pl("b");
+  const bd=$("#b_date").value, bt=$("#b_time").value;
+  const dt = bd ? (bd + "T" + (bt || "12:00")) : undefined;
   const match={
     tournament:$("#b_event").value||"Custom event", tier:$("#b_tier").value, surface:$("#b_surface").value,
-    round:$("#b_round").value, indoor:$("#b_indoor").value==="true",
+    round:$("#b_round").value, indoor:$("#b_indoor").value==="true", datetime:dt,
     weather:{ tempC:numOr($("#b_temp").value), windKph:numOr($("#b_wind").value), humidity:numOr($("#b_hum").value), session:$("#b_sess").value||undefined },
     players:[A.o,B.o],
   };
