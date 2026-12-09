@@ -249,6 +249,7 @@ function render(){
   // sort: playable first, then by edge
   picks.sort((x,y)=> (y.p.effEdge) - (x.p.effEdge));
   $("#boardHead").hidden = !res.count;
+  $("#demoBanner").hidden = !(res.count && S.slateName === "Sample");
   $("#boardCount").textContent = res.count ? `${res.count} analysed` : "";
   const hidden = res.count - picks.length;
   $("#filterNote").textContent = S.playOnly && hidden>0 ? `${hidden} below cut-off hidden` : "";
