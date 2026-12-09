@@ -426,6 +426,35 @@ function apiCommand(){
   $("#apiCmd").textContent = `curl --compressed \\\n  -H "accept: application/json" \\\n  -H "x-api-key: ${shownKey}" \\\n  "${url}"`;
 }
 
+/* one-click live load — works when served by the local app (server.mjs) */
+async function loadLive(){
+  const key = $("#apiKey").value.trim(), err = $("#apiErr");
+  err.textContent = "";
+  if(!key){ err.textContent = "Paste your Sportradar API key first."; return; }
+  const btn = $("#apiLoad"), label = btn.textContent;
+  const date = $("#apiDate").value || new Date().toISOString().slice(0,10);
+  const max = parseInt($("#apiMax").value, 10) || 12;
+  LS.set("bp_key", key); LS.set("bp_access", $("#apiAccess").value);
+  btn.disabled = true; btn.textContent = "Loading…"; toast("Pulling " + date + " from Sportradar…");
+  try{
+    const res = await fetch("/api/slate", { method:"POST", headers:{ "content-type":"application/json" },
+      body: JSON.stringify({ key, date, access:$("#apiAccess").value, max }) });
+    if(!res.ok) throw new Error("local server returned " + res.status);
+    const data = await res.json();
+    if(data.error) throw new Error(data.error);
+    if(!data.slate || !data.slate.length) throw new Error("No singles matches found for " + date + ".");
+    loadSlate(data.slate, "Live " + date);
+    const r = data.report || {};
+    toast(`Loaded ${data.slate.length} matches${r.calls?` · ${r.calls} API calls`:""}`);
+    window.scrollTo({ top:$("#tiles").offsetTop-90, behavior:"smooth" });
+  }catch(ex){
+    err.innerHTML = "Couldn't load live data: " + esc(ex.message) +
+      ".<br><b>If you're on the hosted claude.ai page this is expected</b> — it can't reach Sportradar. " +
+      "Run the local app (<code style='font-family:var(--mono)'>node server.mjs</code>, see README) and open it from there, " +
+      "or use the copy-paste command below.";
+  }finally{ btn.disabled = false; btn.textContent = label; }
+}
+
 /* ------------------------------ weights ---------------------------------- */
 function renderWeights(){
   $("#weights").innerHTML = Object.keys(DEFAULT_WEIGHTS).map(k=>`
@@ -491,11 +520,14 @@ function init(){
   const key=LS.get("bp_key",""), acc=LS.get("bp_access","trial");
   if(key) $("#apiKey").value=key;
   $("#apiAccess").value=acc;
+  const today = new Date().toISOString().slice(0,10);
+  $("#apiDate").value = today; $("#apiParam").value = today;
   ["apiKey","apiAccess","apiFeed","apiParam"].forEach(id=>{ const el=$("#"+id); el.oninput=apiCommand; el.onchange=apiCommand; });
+  $("#apiDate").onchange = ()=>{ $("#apiParam").value = $("#apiDate").value; apiCommand(); };
   $("#apiShow").onclick=()=>{ const k=$("#apiKey"); k.type = k.type==="password"?"text":"password"; };
   $("#apiSave").onclick=()=>{ LS.set("bp_key",$("#apiKey").value.trim()); LS.set("bp_access",$("#apiAccess").value); toast("Key saved in this browser"); };
   $("#apiCopy").onclick=()=>{ navigator.clipboard?.writeText($("#apiCmd").textContent).then(()=>toast("Command copied"),()=>toast("Copy blocked")); };
-  const low = navigator.language||""; // tiny flavour only
+  $("#apiLoad").onclick=loadLive;
   apiCommand();
 
   // drawers

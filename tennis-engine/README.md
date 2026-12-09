@@ -16,8 +16,11 @@ card is the default.
 |------|------------|
 | `index.html` | The dashboard (markup + the whole design system). |
 | `engine.js`  | The model — pure, no DOM. Elo anchor + 8 weighted factors → win probability + a written read-out. Testable on its own. |
-| `app.js`     | The interface — the split-arc dial, the tug-of-war, the builder, tracker and API-command generator. |
-| `fetch_sportradar.mjs` | Node helper: pull a day's matches with your Sportradar key, printed ready to paste. |
+| `app.js`     | The interface — the split-arc dial, the tug-of-war, the builder, tracker, and the live-load / command panel. |
+| `server.mjs` | **The local app.** Serves the dashboard and proxies Sportradar so the **⚡ Load live picks** button works (your key stays on your machine). |
+| `sportradar.mjs` | Shared enrichment core (pull + map a day's slate), used by the server and the CLI. |
+| `fetch_sportradar.mjs` | CLI alternative: pull a day's matches and print the slate to paste. |
+| `start-mac.command` / `start-windows.bat` | Double-click launchers for the local app. |
 
 ## How the model works
 
@@ -56,7 +59,25 @@ surface Elo) adding the most on the men's tour. Sources:
 4. **Track it.** "Log pick", then mark W/L when it settles; the tracker shows your
    real win rate, units and ROI (kept in your browser).
 
-### Live data with your key (enriched auto-pull)
+### The one-click way — run the local app
+
+A published web page **cannot** call Sportradar (browsers block cross-site API
+calls, and no key can change that). The local app gets around it: it serves this
+same dashboard from your machine and does the Sportradar call for you, so the
+**⚡ Load live picks** button works — paste key, pick a date, click, get picks.
+
+1. Install **Node.js** (LTS) once: <https://nodejs.org>
+2. Start it:
+   - **Mac:** double-click `start-mac.command`
+   - **Windows:** double-click `start-windows.bat`
+   - **Any OS (terminal):** `node server.mjs`
+3. Your browser opens `http://localhost:4173`. Go to **API & data pull**, paste
+   your key, pick the date, hit **⚡ Load live picks**.
+
+Your key stays on your machine (the browser talks only to your own local server;
+the server talks to Sportradar). Nothing is sent to anyone else.
+
+### CLI alternative (pipe / save a file)
 
 ```bash
 export SPORTRADAR_API_KEY=your_key_here
@@ -66,7 +87,7 @@ node fetch_sportradar.mjs 2026-12-09 --basic              # skeleton only (fewes
 node fetch_sportradar.mjs 2026-12-09 --debug              # dump one raw sample of each feed
 ```
 
-The helper does the research for you. From your key it pulls, **per player**:
+Both paths do the research for you. From your key they pull, **per player**:
 
 | Field | Source feed |
 |------|------|

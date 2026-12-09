@@ -131,6 +131,11 @@ label.fld{display:block; font-size:11px; letter-spacing:.1em; text-transform:upp
 .row{display:flex; gap:12px; flex-wrap:wrap}
 .row > *{flex:1; min-width:120px}
 .hint{font-size:12px; color:var(--faint); margin-top:8px}
+.loadbar{display:flex; align-items:flex-end; gap:12px; flex-wrap:wrap; padding:12px; margin:2px 0 4px; background:var(--aqua-soft); border:1px solid rgba(48,202,187,.35); border-radius:12px}
+.loadbar .lbf{display:flex; flex-direction:column}
+.loadbar .lbf input{max-width:150px}
+.loadbar .lbf:nth-child(3) input{max-width:72px}
+.api-sep{margin:16px 0 10px; font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--faint); font-family:var(--mono); border-top:1px solid var(--line); padding-top:12px}
 .err{color:var(--bad); font-family:var(--mono); font-size:12.5px; margin-top:10px; white-space:pre-wrap}
 details.help{margin-top:12px; border-top:1px solid var(--line); padding-top:12px}
 details.help summary{cursor:pointer; color:var(--aqua-2); font-size:13px; font-weight:600}
@@ -397,9 +402,9 @@ footer a{color:var(--faint)}
   </section>
 
   <section class="panel src" id="src-api">
-    <h3>Sportradar key &amp; data pull</h3>
-    <p class="lede">Paste your key once — it is stored only in <b>this browser</b> (localStorage), never sent anywhere by this page. This sandbox cannot call the Sportradar API directly, so the engine runs on the data you pull: use the ready-made command below, then paste the JSON into <b>Paste data</b>. <span id="apiGuess"></span></p>
-    <div class="row" style="margin-bottom:12px">
+    <h3>Load live picks with your Sportradar key</h3>
+    <p class="lede"><b>One click:</b> paste your key, pick a date, hit <b>⚡ Load live picks</b> — it pulls the day's real matches (names, ranks, surface form, head-to-head) and the engine makes the picks. This works when you run the free local app (<code style="font-family:var(--mono)">node server.mjs</code> — see README); your key stays on your own machine. On this hosted page the button can't reach Sportradar (browsers block cross-site API calls), so here it falls back to the copy-paste command below.</p>
+    <div class="row" style="margin-bottom:10px">
       <div style="flex:2"><label class="fld">Sportradar API key (x-api-key)</label>
         <input type="password" id="apiKey" placeholder="paste key…" autocomplete="off" /></div>
       <div style="flex:0; min-width:120px"><label class="fld">Access</label>
@@ -407,6 +412,14 @@ footer a{color:var(--faint)}
       <div style="flex:0; align-self:flex-end"><button class="btn sm" id="apiShow">show</button></div>
       <div style="flex:0; align-self:flex-end"><button class="btn sm" id="apiSave">save</button></div>
     </div>
+    <div class="loadbar">
+      <button class="btn primary" id="apiLoad">⚡ Load live picks</button>
+      <span class="lbf"><label class="fld">Date</label><input type="date" id="apiDate" /></span>
+      <span class="lbf"><label class="fld">Max</label><input type="text" id="apiMax" value="12" inputmode="numeric" /></span>
+      <span class="hint" style="flex:1; min-width:170px; align-self:center">Runs in the local app. On the hosted page, use the command below.</span>
+    </div>
+    <div class="err" id="apiErr"></div>
+    <div class="api-sep">Manual route (works anywhere) — copy a command, run it, paste the JSON into <b>Paste data</b></div>
     <div class="row" style="margin-bottom:6px">
       <div style="flex:2"><label class="fld">Feed</label>
         <select id="apiFeed">
