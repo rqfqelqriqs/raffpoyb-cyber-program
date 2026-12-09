@@ -56,18 +56,35 @@ surface Elo) adding the most on the men's tour. Sources:
 4. **Track it.** "Log pick", then mark W/L when it settles; the tracker shows your
    real win rate, units and ROI (kept in your browser).
 
-### Live data with your key
+### Live data with your key (enriched auto-pull)
 
 ```bash
 export SPORTRADAR_API_KEY=your_key_here
-node fetch_sportradar.mjs 2026-12-07 > slate.json
+node fetch_sportradar.mjs 2026-12-09 > slate.json          # then paste slate.json into "Paste data"
+node fetch_sportradar.mjs 2026-12-09 --max 12              # cap how many matches to enrich
+node fetch_sportradar.mjs 2026-12-09 --basic              # skeleton only (fewest API calls)
+node fetch_sportradar.mjs 2026-12-09 --debug              # dump one raw sample of each feed
 ```
 
-Then paste `slate.json`'s contents into the dashboard's **Paste data** tab. The
-helper fills names, ranks, surface, tournament, tier and round; the deeper research
-fields (surface win %, last-15, H2H, fatigue, injuries) come from Sportradar's
-per-competitor profile/H2H feeds or your own knowledge — the completeness meter
-shows what's still missing.
+The helper does the research for you. From your key it pulls, **per player**:
+
+| Field | Source feed |
+|------|------|
+| rank | `rankings.json` |
+| surface win % + matches (career) | `competitors/{id}/profile` → periods by surface |
+| last-15 recent form | `competitors/{id}/summaries` → 30 most recent |
+| head-to-head | `competitors/{id}/versus/{id2}/summaries` |
+
+It leaves **fitnessPct, injury, weather and serve stats blank** — those aren't in
+Sportradar's tennis feed. Add them by hand where they'd swing a match; the
+completeness meter shows exactly what was filled.
+
+**Rate limits:** trial keys are ~1 request/second with a monthly quota, and full
+enrichment is ~5 calls per match. Start with `--max 12`, and raise it once it works.
+If Sportradar's field names differ from what the parser expects (schemas aren't
+fully public), run with `--debug` — it prints a raw sample of each feed so the paths
+can be corrected. Flags: `--access production`, `--delay <ms>`, `--no-h2h`,
+`--no-profile`, `--no-form`, `--no-ranks`.
 
 ## Honest limits
 
